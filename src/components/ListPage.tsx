@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
 import { AlbumReview } from '../types';
+import { getSpotifyAlbumUrl } from '../utils/spotify';
 import { AlbumCover } from './AlbumCover';
 
 interface ListPageProps {
@@ -29,6 +30,85 @@ const SORT_OPTIONS: Array<{
 function parseYearNum(yearStr: string): number {
   const num = Number(yearStr);
   return Number.isInteger(num) && num >= 1900 && num <= 2100 ? num : -1;
+}
+
+interface RankTierStyle {
+  rowClass: string;
+  rankClass: string;
+  coverWrapClass: string;
+  coverRadiusClass: string;
+  titleClass: string;
+  artistClass: string;
+  genreClass: string;
+  yearClass: string;
+  scoreClass: string;
+}
+
+function getRankTierStyle(index: number, rating: number): RankTierStyle {
+  const isAcclaimed = rating >= 80;
+
+  if (index === 0) {
+    return {
+      rowClass:
+        'py-5 sm:py-6 bg-gradient-to-r from-amber-500/[0.09] via-amber-400/[0.025] to-transparent hover:from-amber-500/[0.14]',
+      rankClass:
+        'text-3xl sm:text-4xl font-bold bg-gradient-to-b from-yellow-200 via-amber-300 to-amber-500 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(245,158,11,0.28)]',
+      coverWrapClass:
+        'w-16 h-16 sm:w-24 sm:h-24 rounded-xl ring-1 ring-amber-400/50 hover:ring-amber-300 shadow-[0_8px_28px_rgba(245,158,11,0.14)]',
+      coverRadiusClass: '!rounded-xl',
+      titleClass: 'text-base sm:text-xl font-semibold text-white',
+      artistClass: 'text-xs sm:text-base text-zinc-200',
+      genreClass: 'text-xs sm:text-sm text-zinc-300',
+      yearClass: 'text-xs sm:text-sm text-zinc-300',
+      scoreClass: 'text-2xl sm:text-3xl font-bold text-amber-300',
+    };
+  }
+
+  if (index === 1) {
+    return {
+      rowClass:
+        'py-4 sm:py-5 bg-gradient-to-r from-zinc-200/[0.07] via-zinc-400/[0.02] to-transparent hover:from-zinc-200/[0.11]',
+      rankClass:
+        'text-2xl sm:text-3xl font-bold bg-gradient-to-b from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent drop-shadow-[0_2px_8px_rgba(228,228,231,0.18)]',
+      coverWrapClass:
+        'w-14 h-14 sm:w-[72px] sm:h-[72px] rounded-xl ring-1 ring-zinc-300/40 hover:ring-zinc-200 shadow-[0_6px_20px_rgba(255,255,255,0.06)]',
+      coverRadiusClass: '!rounded-xl',
+      titleClass: 'text-[15px] sm:text-lg font-semibold text-white',
+      artistClass: 'text-xs sm:text-sm text-zinc-200',
+      genreClass: 'text-xs text-zinc-300',
+      yearClass: 'text-xs sm:text-sm text-zinc-300',
+      scoreClass: `text-xl sm:text-2xl font-bold ${isAcclaimed ? 'text-amber-300' : 'text-zinc-100'}`,
+    };
+  }
+
+  if (index === 2) {
+    return {
+      rowClass:
+        'py-3.5 sm:py-4 bg-gradient-to-r from-orange-500/[0.07] via-amber-800/[0.02] to-transparent hover:from-orange-500/[0.11]',
+      rankClass:
+        'text-xl sm:text-2xl font-bold bg-gradient-to-b from-orange-200 via-amber-500 to-orange-700 bg-clip-text text-transparent drop-shadow-[0_2px_8px_rgba(234,88,12,0.2)]',
+      coverWrapClass:
+        'w-13 h-13 sm:w-16 sm:h-16 rounded-lg ring-1 ring-orange-400/40 hover:ring-orange-300 shadow-[0_4px_16px_rgba(234,88,12,0.08)]',
+      coverRadiusClass: '!rounded-lg',
+      titleClass: 'text-sm sm:text-base font-medium text-white',
+      artistClass: 'text-xs sm:text-sm text-zinc-300',
+      genreClass: 'text-xs text-zinc-400',
+      yearClass: 'text-xs text-zinc-400',
+      scoreClass: `text-lg sm:text-xl font-semibold ${isAcclaimed ? 'text-amber-300' : 'text-zinc-100'}`,
+    };
+  }
+
+  return {
+    rowClass: 'py-3 hover:bg-zinc-900/45',
+    rankClass: 'text-xs font-normal text-zinc-600',
+    coverWrapClass: 'w-11 h-11 rounded-lg ring-1 ring-zinc-800 hover:ring-zinc-500',
+    coverRadiusClass: '!rounded-lg',
+    titleClass: 'text-sm font-medium text-white',
+    artistClass: 'text-sm text-zinc-300',
+    genreClass: 'text-xs text-zinc-400',
+    yearClass: 'text-xs text-zinc-400',
+    scoreClass: `text-sm font-semibold ${isAcclaimed ? 'text-amber-300' : 'text-white'}`,
+  };
 }
 
 export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) {
@@ -226,7 +306,7 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-zinc-400 font-mono tabular-nums">
               Showing {filteredAndSorted.length} of {albums.length}{' '}
-              {albums.length === 1 ? 'album' : 'albums'} · Click an album name to view full review
+              {albums.length === 1 ? 'album' : 'albums'} · Click a title for Spotify, or a cover/row for review
             </p>
           </div>
 
@@ -348,8 +428,8 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
         ) : (
           <div className="border border-zinc-900 bg-zinc-950/50 rounded-2xl overflow-hidden">
             {/* Desktop Column Headers */}
-            <div className="hidden md:grid md:grid-cols-[3rem_minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_5.5rem_5.5rem] items-center gap-4 px-5 py-3 border-b border-zinc-900 text-xs text-zinc-500">
-              <span className="font-mono tabular-nums text-zinc-600">#</span>
+            <div className="hidden md:grid md:grid-cols-[3.75rem_minmax(0,2.3fr)_minmax(0,1.35fr)_minmax(0,1.35fr)_5rem_5rem] items-center gap-4 px-5 py-3 border-b border-zinc-900 text-xs text-zinc-500">
+              <span className="font-mono tabular-nums text-zinc-600 text-center">#</span>
 
               <button
                 type="button"
@@ -400,92 +480,107 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
             {/* Rows */}
             <ul className="divide-y divide-zinc-900/90">
               {filteredAndSorted.map(({ album, genres }, index) => {
-                const isAcclaimed = album.rating >= 80;
+                const tier = getRankTierStyle(index, album.rating);
                 const genreText = genres.length > 0 ? genres.join(' · ') : '—';
+                const spotifyUrl = getSpotifyAlbumUrl(album);
 
                 return (
                   <li
                     key={album.id}
-                    className="px-4 sm:px-5 py-3 hover:bg-zinc-900/45 transition-colors"
+                    onClick={() => onSelectAlbum(album)}
+                    className={`px-4 sm:px-5 transition-colors cursor-pointer ${tier.rowClass}`}
                   >
                     {/* Desktop Row */}
-                    <div className="hidden md:grid md:grid-cols-[3rem_minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_5.5rem_5.5rem] items-center gap-4">
-                      <span className="text-xs font-mono tabular-nums text-zinc-600">
+                    <div className="hidden md:grid md:grid-cols-[3.75rem_minmax(0,2.3fr)_minmax(0,1.35fr)_minmax(0,1.35fr)_5rem_5rem] items-center gap-4">
+                      <span
+                        className={`font-mono tabular-nums text-center select-none ${tier.rankClass}`}
+                      >
                         {index + 1}
                       </span>
 
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="flex items-center gap-4 min-w-0">
                         <button
                           type="button"
-                          onClick={() => onSelectAlbum(album)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectAlbum(album);
+                          }}
                           aria-label={`Open review for ${album.title}`}
-                          className="w-11 h-11 rounded-lg overflow-hidden ring-1 ring-zinc-800 shrink-0 cursor-pointer hover:ring-zinc-500 transition-all"
+                          className={`overflow-hidden shrink-0 cursor-pointer transition-all ${tier.coverWrapClass}`}
                         >
                           <AlbumCover
                             src={album.coverUrl}
                             alt={`${album.title} by ${album.artist}`}
                             title={album.title}
                             shape="rounded"
-                            className="!rounded-lg"
+                            className={tier.coverRadiusClass}
                           />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onSelectAlbum(album)}
-                          className="text-left text-sm font-medium text-white hover:text-amber-300 hover:underline underline-offset-4 decoration-zinc-600 hover:decoration-amber-300/70 transition-colors cursor-pointer truncate min-w-0"
+                        <a
+                          href={spotifyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title={`Open ${album.title} on Spotify`}
+                          className={`truncate min-w-0 hover:text-emerald-400 hover:underline underline-offset-4 decoration-zinc-600 hover:decoration-emerald-400/80 transition-colors ${tier.titleClass}`}
                         >
                           {album.title}
-                        </button>
+                        </a>
                       </div>
 
-                      <span className="text-sm text-zinc-300 truncate">{album.artist}</span>
+                      <span className={`truncate ${tier.artistClass}`}>{album.artist}</span>
 
-                      <span className="text-xs text-zinc-400 truncate" title={genreText}>
+                      <span className={`truncate ${tier.genreClass}`} title={genreText}>
                         {genreText}
                       </span>
 
-                      <span className="text-xs font-mono tabular-nums text-zinc-400 text-right">
+                      <span className={`font-mono tabular-nums text-right ${tier.yearClass}`}>
                         {album.releaseYear || '—'}
                       </span>
 
                       <div className="text-right font-mono tabular-nums whitespace-nowrap">
-                        <span
-                          className={`text-sm font-semibold ${
-                            isAcclaimed ? 'text-amber-300' : 'text-white'
-                          }`}
-                        >
-                          {album.rating}
-                        </span>
-                        <span className="text-[11px] text-zinc-600">/100</span>
+                        <span className={tier.scoreClass}>{album.rating}</span>
                       </div>
                     </div>
 
                     {/* Mobile Row */}
                     <div className="flex md:hidden items-center gap-3">
+                      <span
+                        className={`w-7 text-center font-mono tabular-nums shrink-0 select-none ${tier.rankClass}`}
+                      >
+                        {index + 1}
+                      </span>
+
                       <button
                         type="button"
-                        onClick={() => onSelectAlbum(album)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAlbum(album);
+                        }}
                         aria-label={`Open review for ${album.title}`}
-                        className="w-12 h-12 rounded-lg overflow-hidden ring-1 ring-zinc-800 shrink-0 cursor-pointer"
+                        className={`overflow-hidden shrink-0 cursor-pointer transition-all ${tier.coverWrapClass}`}
                       >
                         <AlbumCover
                           src={album.coverUrl}
                           alt={`${album.title} by ${album.artist}`}
                           title={album.title}
                           shape="rounded"
-                          className="!rounded-lg"
+                          className={tier.coverRadiusClass}
                         />
                       </button>
 
                       <div className="min-w-0 flex-1">
-                        <button
-                          type="button"
-                          onClick={() => onSelectAlbum(album)}
-                          className="text-left text-sm font-medium text-white hover:text-amber-300 hover:underline underline-offset-4 transition-colors cursor-pointer truncate block max-w-full"
+                        <a
+                          href={spotifyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title={`Open ${album.title} on Spotify`}
+                          className={`truncate block max-w-full hover:text-emerald-400 hover:underline underline-offset-4 decoration-zinc-600 hover:decoration-emerald-400/80 transition-colors ${tier.titleClass}`}
                         >
                           {album.title}
-                        </button>
-                        <p className="text-xs text-zinc-300 truncate">{album.artist}</p>
+                        </a>
+                        <p className={`truncate ${tier.artistClass}`}>{album.artist}</p>
                         <p className="text-[11px] text-zinc-500 truncate mt-0.5">
                           <span className="font-mono tabular-nums">
                             {album.releaseYear || '—'}
@@ -496,14 +591,7 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
                       </div>
 
                       <div className="text-right font-mono tabular-nums shrink-0 pl-2">
-                        <span
-                          className={`text-sm font-semibold ${
-                            isAcclaimed ? 'text-amber-300' : 'text-white'
-                          }`}
-                        >
-                          {album.rating}
-                        </span>
-                        <span className="text-[11px] text-zinc-600">/100</span>
+                        <span className={tier.scoreClass}>{album.rating}</span>
                       </div>
                     </div>
                   </li>

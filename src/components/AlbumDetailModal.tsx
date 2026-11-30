@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, Music, Pencil, Plus, Scale, Trash2, X } from 'lucide-react';
 import { AlbumReview } from '../types';
+import { getSpotifyAlbumUrl } from '../utils/spotify';
 import { AlbumCover } from './AlbumCover';
 import { RatingStars } from './RatingStars';
 import { SmartRater } from './SmartRater';
@@ -212,7 +213,15 @@ export function AlbumDetailModal({
                         id="album-modal-title"
                         className="text-xl sm:text-2xl font-semibold tracking-tight text-white break-words"
                       >
-                        {album.title}
+                        <a
+                          href={getSpotifyAlbumUrl(album)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Open ${album.title} on Spotify`}
+                          className="hover:text-emerald-400 hover:underline underline-offset-4 decoration-zinc-600 hover:decoration-emerald-400/80 transition-colors"
+                        >
+                          {album.title}
+                        </a>
                       </h2>
                       <p className="mt-1 text-sm text-zinc-400">
                         {album.artist}
@@ -338,7 +347,15 @@ export function AlbumDetailModal({
                       id="album-modal-title"
                       className="text-lg font-semibold tracking-tight text-white truncate"
                     >
-                      {album.title}
+                      <a
+                        href={getSpotifyAlbumUrl(album)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ${album.title} on Spotify`}
+                        className="hover:text-emerald-400 hover:underline underline-offset-4 decoration-zinc-600 hover:decoration-emerald-400/80 transition-colors"
+                      >
+                        {album.title}
+                      </a>
                     </h2>
                     <p className="text-xs text-zinc-400 truncate">
                       {album.artist}
