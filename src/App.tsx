@@ -344,7 +344,6 @@ export default function App() {
         const slice = updates.slice(i, i + 400);
         for (const item of slice) {
           const cleanGenres = sanitizeGenresList(item.genres);
-          if (cleanGenres.length === 0) continue;
           batch.update(doc(db, 'albums', item.albumId), {
             genres: cleanGenres,
             updatedAt: serverTimestamp(),

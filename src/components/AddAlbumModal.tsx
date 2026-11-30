@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, Music, Plus, Scale, Search, X } from 'lucide-react';
 import { AlbumReview, AlbumSource, CatalogAlbumResult } from '../types';
 import { AlbumCover } from './AlbumCover';
+import { GenreSelector } from './GenreSelector';
 import { RatingStars } from './RatingStars';
 import { SmartRater } from './SmartRater';
 
@@ -45,8 +46,7 @@ export function AddAlbumModal({
   const [coverUrl, setCoverUrl] = useState(initialAlbum?.coverUrl ?? '');
 
   const [tracklist, setTracklist] = useState<string[]>([]);
-  const [genres, setGenres] = useState<string[]>(initialAlbum?.genres ?? []);
-  const [genreText, setGenreText] = useState('');
+  const [genres, setGenres] = useState<string[]>([]);
   const [loadingTracks, setLoadingTracks] = useState(false);
 
   const [ratingInput, setRatingInput] = useState('85');
@@ -76,19 +76,15 @@ export function AddAlbumModal({
     setArtist(selected.artist);
     setReleaseYear(selected.releaseYear);
     setCoverUrl(selected.coverUrl);
-    setGenres(selected.genres ?? []);
     setManualMode(false);
 
     let cancelled = false;
     setLoadingTracks(true);
     fetch(`/api/spotify/album/${selected.source}/${encodeURIComponent(selected.externalId)}/tracks`)
-      .then((res) => (res.ok ? res.json() : { tracks: [], genres: [] }))
-      .then((data: { tracks?: string[]; genres?: string[] }) => {
+      .then((res) => (res.ok ? res.json() : { tracks: [] }))
+      .then((data: { tracks?: string[] }) => {
         if (!cancelled) {
           setTracklist(Array.isArray(data.tracks) ? data.tracks : []);
-          if (Array.isArray(data.genres) && data.genres.length > 0) {
-            setGenres(data.genres);
-          }
         }
       })
       .catch(() => {
@@ -182,14 +178,6 @@ export function AddAlbumModal({
       return;
     }
 
-    const finalGenres = selected
-      ? genres
-      : genreText
-          .split(',')
-          .map((g) => g.trim().slice(0, 60))
-          .filter(Boolean)
-          .slice(0, 10);
-
     setSaving(true);
     try {
       await onSubmit({
@@ -203,7 +191,7 @@ export function AddAlbumModal({
         thoughts,
         favoriteSongs,
         tracklist,
-        genres: finalGenres,
+        genres: genres.slice(0, 10),
       });
       onClose();
     } catch (err) {
@@ -335,11 +323,6 @@ export function AddAlbumModal({
                           {artist}
                           {releaseYear ? ` · ${releaseYear}` : ''}
                         </p>
-                        {genres.length > 0 && (
-                          <p className="mt-0.5 text-[11px] text-zinc-500 truncate">
-                            {genres.slice(0, 3).join(' · ')}
-                          </p>
-                        )}
                       </div>
                     </div>
                     <button
@@ -347,7 +330,6 @@ export function AddAlbumModal({
                       onClick={() => {
                         setSelected(null);
                         setTracklist([]);
-                        setGenres([]);
                         setTitle('');
                         setArtist('');
                         setReleaseYear('');
@@ -417,20 +399,6 @@ export function AddAlbumModal({
                         className="mt-1 w-full bg-black border border-zinc-800 rounded-xl px-3 py-1.5 text-sm text-white placeholder:text-zinc-700 focus:outline-none focus:border-white"
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <label htmlFor="manual-genres" className="block text-xs text-zinc-400">
-                        Genres (Optional)
-                      </label>
-                      <input
-                        id="manual-genres"
-                        type="text"
-                        maxLength={300}
-                        placeholder="Hip Hop, Neo-Soul"
-                        value={genreText}
-                        onChange={(e) => setGenreText(e.target.value)}
-                        className="mt-1 w-full bg-black border border-zinc-800 rounded-xl px-3 py-1.5 text-sm text-white placeholder:text-zinc-700 focus:outline-none focus:border-white"
-                      />
-                    </div>
                   </div>
                 )}
 
@@ -466,6 +434,11 @@ export function AddAlbumModal({
                   </div>
 
                   <RatingStars rating={numericRating} size="lg" />
+                </div>
+
+                <div>
+                  <p className="text-xs font-medium text-zinc-400 mb-2">Genres (Optional)</p>
+                  <GenreSelector selectedGenres={genres} onChange={setGenres} />
                 </div>
               </div>
 

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { AlbumReview } from '../types';
+import { ArrowLeft, Trash2 } from 'lucide-react';
+import { AlbumReview, GENRE_OPTIONS } from '../types';
 import { AlbumCover } from './AlbumCover';
 import { RatingStars } from './RatingStars';
+
+const PRESET_GENRE_SET = new Set<string>(GENRE_OPTIONS);
 
 interface AnalyzePageProps {
   albums: AlbumReview[];
@@ -73,82 +75,28 @@ export function AnalyzePage({
 }: AnalyzePageProps) {
   const currentYear = new Date().getFullYear();
 
-  const [resolvedGenresMap, setResolvedGenresMap] = useState<Record<string, string[]>>({});
-  const [lookingUpGenres, setLookingUpGenres] = useState(false);
-  const [syncingGenres, setSyncingGenres] = useState(false);
-  const attemptedLookupIdsRef = useRef<Set<string>>(new Set());
+  const [clearingLegacyGenres, setClearingLegacyGenres] = useState(false);
 
   const [hoveredBinIdx, setHoveredBinIdx] = useState<number | null>(null);
   const [hoveredScatterId, setHoveredScatterId] = useState<string | null>(null);
   const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
 
-  // Automatically resolve genres for existing albums missing stored genres
-  useEffect(() => {
-    const missing = albums.filter(
-      (a) =>
-        a.genres.length === 0 &&
-        !resolvedGenresMap[a.id] &&
-        !attemptedLookupIdsRef.current.has(a.id)
-    );
-    if (missing.length === 0) return;
-
-    let cancelled = false;
-    setLookingUpGenres(true);
-
-    const runBatch = async () => {
-      const queue = [...missing];
-      const concurrency = 3;
-      const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-        while (queue.length > 0 && !cancelled) {
-          const item = queue.shift();
-          if (!item) break;
-          attemptedLookupIdsRef.current.add(item.id);
-          try {
-            const params = new URLSearchParams({
-              source: item.source,
-              externalId: item.externalId,
-              title: item.title,
-              artist: item.artist,
-            });
-            const res = await fetch(`/api/catalog/genres?${params.toString()}`);
-            if (res.ok && !cancelled) {
-              const data = (await res.json()) as { genres?: string[] };
-              const found = Array.isArray(data.genres) ? data.genres : [];
-              if (found.length > 0) {
-                setResolvedGenresMap((prev) => ({ ...prev, [item.id]: found }));
-              }
-            }
-          } catch {
-            // Keep silent on individual lookup failure
-          }
-        }
-      });
-
-      await Promise.all(workers);
-      if (!cancelled) {
-        setLookingUpGenres(false);
-      }
-    };
-
-    void runBatch();
-    return () => {
-      cancelled = true;
-    };
-  }, [albums, resolvedGenresMap]);
-
-  const unsavedGenreUpdates = useMemo(() => {
+  const legacyGenreUpdates = useMemo(() => {
     return albums
-      .filter((a) => a.genres.length === 0 && (resolvedGenresMap[a.id]?.length ?? 0) > 0)
-      .map((a) => ({ albumId: a.id, genres: resolvedGenresMap[a.id] }));
-  }, [albums, resolvedGenresMap]);
+      .filter((a) => a.genres.some((g) => !PRESET_GENRE_SET.has(g)))
+      .map((a) => ({
+        albumId: a.id,
+        genres: a.genres.filter((g) => PRESET_GENRE_SET.has(g)),
+      }));
+  }, [albums]);
 
-  const handleSaveGenresToLibrary = async () => {
-    if (!canEdit || unsavedGenreUpdates.length === 0) return;
-    setSyncingGenres(true);
+  const handleClearLegacyGenres = async () => {
+    if (!canEdit || legacyGenreUpdates.length === 0 || clearingLegacyGenres) return;
+    setClearingLegacyGenres(true);
     try {
-      await onSyncGenres(unsavedGenreUpdates);
+      await onSyncGenres(legacyGenreUpdates);
     } finally {
-      setSyncingGenres(false);
+      setClearingLegacyGenres(false);
     }
   };
 
@@ -257,11 +205,11 @@ export function AnalyzePage({
       }
     }
 
-    // Genre aggregation (prefer stored genres, fallback to live resolved genres)
+    // Genre aggregation from user-selected album genres
     const genreMap = new Map<string, AlbumReview[]>();
     let albumsWithGenresCount = 0;
     for (const album of albums) {
-      const tags = album.genres.length > 0 ? album.genres : resolvedGenresMap[album.id] ?? [];
+      const tags = album.genres;
       if (tags.length > 0) {
         albumsWithGenresCount += 1;
       }
@@ -371,7 +319,7 @@ export function AnalyzePage({
       acclaimedFavAvg,
       sub80FavAvg,
     };
-  }, [albums, currentYear, resolvedGenresMap]);
+  }, [albums, currentYear]);
 
   const activeGenreData = useMemo(() => {
     if (!selectedGenre) return null;
@@ -543,7 +491,7 @@ export function AnalyzePage({
             <p className="text-xs text-zinc-400">Top Genre &amp; Favorites</p>
             <div className="mt-2 flex items-baseline gap-2 min-w-0">
               <span className="text-2xl font-semibold text-white truncate">
-                {analytics.genres[0]?.name ?? (lookingUpGenres ? 'Scanning...' : 'Unclassified')}
+                {analytics.genres[0]?.name ?? 'Unclassified'}
               </span>
             </div>
             <p className="mt-2 text-xs text-zinc-500 font-mono tabular-nums">
@@ -744,19 +692,20 @@ export function AnalyzePage({
                 <h2 className="text-base font-semibold text-white">Genre Breakdown</h2>
                 <p className="mt-0.5 text-xs text-zinc-400">
                   {analytics.albumsWithGenresCount} of {albums.length} albums tagged
-                  {lookingUpGenres ? ' · fetching Spotify & catalog genres...' : ''}
                 </p>
               </div>
 
-              {canEdit && unsavedGenreUpdates.length > 0 && (
+              {canEdit && legacyGenreUpdates.length > 0 && (
                 <button
                   type="button"
-                  disabled={syncingGenres}
-                  onClick={handleSaveGenresToLibrary}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-black text-xs font-medium hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                  disabled={clearingLegacyGenres}
+                  onClick={handleClearLegacyGenres}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-800 bg-zinc-900 text-zinc-200 text-xs font-medium hover:border-zinc-600 hover:text-white disabled:opacity-50 transition-colors cursor-pointer shrink-0"
                 >
-                  <RefreshCw className={`w-3 h-3 ${syncingGenres ? 'animate-spin' : ''}`} />
-                  {syncingGenres ? 'Saving...' : `Save ${unsavedGenreUpdates.length} to Library`}
+                  <Trash2 className="w-3 h-3" />
+                  {clearingLegacyGenres
+                    ? 'Clearing...'
+                    : `Clear old genres (${legacyGenreUpdates.length})`}
                 </button>
               )}
             </div>
@@ -764,9 +713,7 @@ export function AnalyzePage({
             {analytics.genres.length === 0 ? (
               <div className="flex-1 flex items-center justify-center py-12 text-center">
                 <p className="text-xs text-zinc-500 max-w-xs">
-                  {lookingUpGenres
-                    ? 'Resolving Spotify and catalog genres for your albums...'
-                    : 'No genre metadata found yet. Edit an album review to auto-fill or add genres.'}
+                  No genres tagged yet. Select genre buttons when adding or editing an album review.
                 </p>
               </div>
             ) : (

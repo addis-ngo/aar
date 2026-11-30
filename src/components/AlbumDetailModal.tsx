@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, Music, Pencil, Plus, Scale, Trash2, X } from 'lucide-react';
-import { AlbumReview } from '../types';
+import { AlbumReview, GENRE_OPTIONS } from '../types';
 import { getSpotifyAlbumUrl } from '../utils/spotify';
 import { AlbumCover } from './AlbumCover';
+import { GenreSelector } from './GenreSelector';
 import { RatingStars } from './RatingStars';
 import { SmartRater } from './SmartRater';
+
+const PRESET_GENRE_SET = new Set<string>(GENRE_OPTIONS);
+
+function filterPresetGenres(genres: string[]): string[] {
+  return genres.filter((g) => PRESET_GENRE_SET.has(g));
+}
 
 interface AlbumDetailModalProps {
   album: AlbumReview;
@@ -32,8 +39,9 @@ export function AlbumDetailModal({
   const [smartRaterOpen, setSmartRaterOpen] = useState(false);
   const [thoughts, setThoughts] = useState(album.thoughts);
   const [favoriteSongs, setFavoriteSongs] = useState<string[]>(album.favoriteSongs);
-  const [genreText, setGenreText] = useState(album.genres.join(', '));
-  const [fetchingGenres, setFetchingGenres] = useState(false);
+  const [selectedGenres, setSelectedGenres] = useState<string[]>(() =>
+    filterPresetGenres(album.genres)
+  );
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [songInput, setSongInput] = useState('');
   const [saving, setSaving] = useState(false);
@@ -47,7 +55,7 @@ export function AlbumDetailModal({
     setRatingInput(String(album.rating));
     setThoughts(album.thoughts);
     setFavoriteSongs(album.favoriteSongs);
-    setGenreText(album.genres.join(', '));
+    setSelectedGenres(filterPresetGenres(album.genres));
     setFavoritesOpen(false);
     setSmartRaterOpen(false);
     setEditing(false);
@@ -96,37 +104,11 @@ export function AlbumDetailModal({
     setSongInput('');
   };
 
-  const handleFetchGenres = async () => {
-    setFetchingGenres(true);
-    try {
-      const params = new URLSearchParams({
-        source: album.source,
-        externalId: album.externalId,
-        title: album.title,
-        artist: album.artist,
-      });
-      const res = await fetch(`/api/catalog/genres?${params.toString()}`);
-      if (res.ok) {
-        const data = (await res.json()) as { genres?: string[] };
-        if (Array.isArray(data.genres) && data.genres.length > 0) {
-          setGenreText(data.genres.join(', '));
-        }
-      }
-    } finally {
-      setFetchingGenres(false);
-    }
-  };
-
   const handleSave = async () => {
     if (ratingInput.trim() === '') {
       setError('Enter a rating between 0 and 100.');
       return;
     }
-    const parsedGenres = genreText
-      .split(',')
-      .map((g) => g.trim().slice(0, 60))
-      .filter(Boolean)
-      .slice(0, 10);
 
     setSaving(true);
     setError('');
@@ -135,7 +117,7 @@ export function AlbumDetailModal({
         rating: numericRating,
         thoughts: thoughts.trim().slice(0, 2000),
         favoriteSongs: favoriteSongs.slice(0, 20),
-        genres: parsedGenres,
+        genres: selectedGenres.slice(0, 10),
       });
       setEditing(false);
     } catch (err) {
@@ -399,28 +381,8 @@ export function AlbumDetailModal({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="edit-genres" className="block text-xs font-medium text-zinc-400">
-                      Genres
-                    </label>
-                    <button
-                      type="button"
-                      disabled={fetchingGenres}
-                      onClick={handleFetchGenres}
-                      className="text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {fetchingGenres ? 'Looking up...' : 'Auto-fill'}
-                    </button>
-                  </div>
-                  <input
-                    id="edit-genres"
-                    type="text"
-                    maxLength={300}
-                    value={genreText}
-                    onChange={(e) => setGenreText(e.target.value)}
-                    placeholder="Hip Hop, Alternative R&B"
-                    className="mt-1.5 w-full bg-black border border-zinc-800 rounded-full px-4 py-2 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-white"
-                  />
+                  <p className="text-xs font-medium text-zinc-400 mb-2">Genres (Optional)</p>
+                  <GenreSelector selectedGenres={selectedGenres} onChange={setSelectedGenres} />
                 </div>
               </div>
 
@@ -564,7 +526,7 @@ export function AlbumDetailModal({
                       setRatingInput(String(album.rating));
                       setThoughts(album.thoughts);
                       setFavoriteSongs(album.favoriteSongs);
-                      setGenreText(album.genres.join(', '));
+                      setSelectedGenres(filterPresetGenres(album.genres));
                       setFavoritesOpen(false);
                     }}
                     className="px-5 py-2.5 rounded-full border border-zinc-800 text-sm text-zinc-300 hover:text-white hover:border-zinc-600 transition-colors cursor-pointer"

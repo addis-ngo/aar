@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
 import { AlbumReview } from '../types';
@@ -116,66 +116,13 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
   const [sortField, setSortField] = useState<ListSortField>('rating');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
-  const [resolvedGenresMap, setResolvedGenresMap] = useState<Record<string, string[]>>({});
-  const attemptedLookupIdsRef = useRef<Set<string>>(new Set());
-
-  // Resolve genres client-side for any albums missing saved genres
-  useEffect(() => {
-    const missing = albums.filter(
-      (a) =>
-        a.genres.length === 0 &&
-        !resolvedGenresMap[a.id] &&
-        !attemptedLookupIdsRef.current.has(a.id)
-    );
-    if (missing.length === 0) return;
-
-    let cancelled = false;
-
-    const runBatch = async () => {
-      const queue = [...missing];
-      const concurrency = 3;
-      const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-        while (queue.length > 0 && !cancelled) {
-          const item = queue.shift();
-          if (!item) break;
-          attemptedLookupIdsRef.current.add(item.id);
-          try {
-            const params = new URLSearchParams({
-              source: item.source,
-              externalId: item.externalId,
-              title: item.title,
-              artist: item.artist,
-            });
-            const res = await fetch(`/api/catalog/genres?${params.toString()}`);
-            if (res.ok && !cancelled) {
-              const data = (await res.json()) as { genres?: string[] };
-              const found = Array.isArray(data.genres) ? data.genres : [];
-              if (found.length > 0) {
-                setResolvedGenresMap((prev) => ({ ...prev, [item.id]: found }));
-              }
-            }
-          } catch {
-            // Keep silent on individual lookup failure
-          }
-        }
-      });
-
-      await Promise.all(workers);
-    };
-
-    void runBatch();
-    return () => {
-      cancelled = true;
-    };
-  }, [albums, resolvedGenresMap]);
 
   const albumsWithGenres = useMemo(() => {
-    return albums.map((album) => {
-      const genres =
-        album.genres.length > 0 ? album.genres : resolvedGenresMap[album.id] ?? [];
-      return { album, genres };
-    });
-  }, [albums, resolvedGenresMap]);
+    return albums.map((album) => ({
+      album,
+      genres: album.genres,
+    }));
+  }, [albums]);
 
   const availableGenres = useMemo(() => {
     const counts = new Map<string, number>();

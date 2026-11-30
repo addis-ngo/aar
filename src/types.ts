@@ -29,5 +29,24 @@ export interface AlbumReview {
   updatedAtMs: number;
 }
 
+export const GENRE_OPTIONS = [
+  'Alt Pop',
+  'Pop',
+  'Religious',
+  'Electronic',
+  'Hip-Hop',
+  'Indie Rock',
+  'Jazz',
+  'Musical',
+  'Classical',
+  'R&B',
+  'Rock',
+  'Metal',
+  'Country',
+  'Folk',
+] as const;
+
+export type GenreOption = (typeof GENRE_OPTIONS)[number];
+
 export type SortMode = 'rating-desc' | 'recent' | 'title-asc';
 export type AppView = 'map' | 'analyze' | 'list';
