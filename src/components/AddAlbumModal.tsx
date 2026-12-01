@@ -6,11 +6,13 @@ import { AlbumCover } from './AlbumCover';
 import { GenreSelector } from './GenreSelector';
 import { RatingStars } from './RatingStars';
 import { SmartRater } from './SmartRater';
+import { findMatchingRatedAlbum } from '../utils/albumMatch';
 
 interface AddAlbumModalProps {
   initialAlbum: CatalogAlbumResult | null;
   existingAlbums: AlbumReview[];
   onClose: () => void;
+  onSelectExistingAlbum?: (album: AlbumReview) => void;
   onSubmit: (payload: {
     externalId: string;
     source: AlbumSource;
@@ -30,6 +32,7 @@ export function AddAlbumModal({
   initialAlbum,
   existingAlbums,
   onClose,
+  onSelectExistingAlbum,
   onSubmit,
 }: AddAlbumModalProps) {
   const [selected, setSelected] = useState<CatalogAlbumResult | null>(initialAlbum);
@@ -178,6 +181,20 @@ export function AddAlbumModal({
       return;
     }
 
+    const existingMatch = findMatchingRatedAlbum(
+      {
+        source: selected?.source,
+        externalId: selected?.externalId,
+        title,
+        artist,
+      },
+      existingAlbums
+    );
+    if (existingMatch && onSelectExistingAlbum) {
+      onSelectExistingAlbum(existingMatch);
+      return;
+    }
+
     setSaving(true);
     try {
       await onSubmit({
@@ -260,26 +277,40 @@ export function AddAlbumModal({
 
             {results.length > 0 && (
               <ul className="mt-3 max-h-60 overflow-y-auto rounded-2xl border border-zinc-800 bg-black divide-y divide-zinc-900">
-                {results.map((item) => (
-                  <li key={`${item.source}-${item.externalId}`}>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(item)}
-                      className="w-full p-2.5 flex items-center gap-3 text-left hover:bg-zinc-900 transition-colors cursor-pointer"
-                    >
-                      <div className="w-10 h-10 shrink-0 rounded-full overflow-hidden ring-1 ring-zinc-800">
-                        <AlbumCover src={item.coverUrl} alt={item.title} title={item.title} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-white truncate">{item.title}</p>
-                        <p className="text-xs text-zinc-400 truncate">
-                          {item.artist}
-                          {item.releaseYear ? ` · ${item.releaseYear}` : ''}
-                        </p>
-                      </div>
-                    </button>
-                  </li>
-                ))}
+                {results.map((item) => {
+                  const existingMatch = findMatchingRatedAlbum(item, existingAlbums);
+                  return (
+                    <li key={`${item.source}-${item.externalId}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (existingMatch && onSelectExistingAlbum) {
+                            onSelectExistingAlbum(existingMatch);
+                          } else {
+                            setSelected(item);
+                          }
+                        }}
+                        className="w-full p-2.5 flex items-center gap-3 text-left hover:bg-zinc-900 transition-colors cursor-pointer"
+                      >
+                        <div className="w-10 h-10 shrink-0 rounded-full overflow-hidden ring-1 ring-zinc-800">
+                          <AlbumCover src={item.coverUrl} alt={item.title} title={item.title} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-white truncate">{item.title}</p>
+                          <p className="text-xs text-zinc-400 truncate">
+                            {item.artist}
+                            {item.releaseYear ? ` · ${item.releaseYear}` : ''}
+                          </p>
+                        </div>
+                        {existingMatch && (
+                          <span className="font-mono tabular-nums text-xs text-amber-300 shrink-0">
+                            {existingMatch.rating} · Rated
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
 

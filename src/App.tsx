@@ -32,6 +32,7 @@ import { AddAlbumModal } from './components/AddAlbumModal';
 import { AlbumCover } from './components/AlbumCover';
 import { AnalyzePage } from './components/AnalyzePage';
 import { ListPage } from './components/ListPage';
+import { findMatchingRatedAlbum } from './utils/albumMatch';
 
 const SORT_ORDER: SortMode[] = ['rating-desc', 'recent', 'title-asc'];
 const SORT_LABELS: Record<SortMode, string> = {
@@ -254,6 +255,23 @@ export default function App() {
     () => albums.find((a) => a.id === selectedAlbumId) ?? null,
     [albums, selectedAlbumId]
   );
+
+  const localUnmatchedRatedAlbums = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return [];
+    const matchedIds = new Set(
+      quickResults
+        .map((item) => findMatchingRatedAlbum(item, albums)?.id)
+        .filter((id): id is string => Boolean(id))
+    );
+    return albums
+      .filter(
+        (album) =>
+          !matchedIds.has(album.id) &&
+          (album.title.toLowerCase().includes(q) || album.artist.toLowerCase().includes(q))
+      )
+      .slice(0, 5);
+  }, [albums, quickQuery, quickResults]);
 
   const handleSignIn = async () => {
     setAuthError('');
@@ -538,36 +556,78 @@ export default function App() {
                   {quickSearching && (
                     <p className="px-4 py-3 text-xs text-zinc-500">Searching...</p>
                   )}
-                  {!quickSearching && quickResults.length > 0 && (
+                  {!quickSearching && (quickResults.length > 0 || localUnmatchedRatedAlbums.length > 0) && (
                     <ul className="divide-y divide-zinc-900">
-                      {quickResults.map((item) => (
-                        <li key={`${item.source}-${item.externalId}`}>
+                      {localUnmatchedRatedAlbums.map((album) => (
+                        <li key={`rated-${album.id}`}>
                           <button
                             type="button"
                             onClick={() => {
-                              setPreselectedCatalogAlbum(item);
-                              setAddModalOpen(true);
+                              setSelectedAlbumId(album.id);
                               closeSearchIsland();
                             }}
                             className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-zinc-900 transition-colors cursor-pointer"
                           >
                             <div className="w-9 h-9 shrink-0 rounded-full overflow-hidden ring-1 ring-zinc-800">
                               <AlbumCover
-                                src={item.coverUrl}
-                                alt={item.title}
-                                title={item.title}
+                                src={album.coverUrl}
+                                alt={album.title}
+                                title={album.title}
                               />
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-medium text-white truncate">{item.title}</p>
+                              <p className="text-sm font-medium text-white truncate">{album.title}</p>
                               <p className="text-xs text-zinc-400 truncate">
-                                {item.artist}
-                                {item.releaseYear ? ` · ${item.releaseYear}` : ''}
+                                {album.artist}
+                                {album.releaseYear ? ` · ${album.releaseYear}` : ''}
                               </p>
                             </div>
+                            <span className="font-mono tabular-nums text-xs text-amber-300 shrink-0">
+                              {album.rating} · Rated
+                            </span>
                           </button>
                         </li>
                       ))}
+                      {quickResults.map((item) => {
+                        const existingMatch = findMatchingRatedAlbum(item, albums);
+                        return (
+                          <li key={`${item.source}-${item.externalId}`}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (existingMatch) {
+                                  setSelectedAlbumId(existingMatch.id);
+                                } else {
+                                  setPreselectedCatalogAlbum(item);
+                                  setAddModalOpen(true);
+                                }
+                                closeSearchIsland();
+                              }}
+                              className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-zinc-900 transition-colors cursor-pointer"
+                            >
+                              <div className="w-9 h-9 shrink-0 rounded-full overflow-hidden ring-1 ring-zinc-800">
+                                <AlbumCover
+                                  src={item.coverUrl}
+                                  alt={item.title}
+                                  title={item.title}
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium text-white truncate">{item.title}</p>
+                                <p className="text-xs text-zinc-400 truncate">
+                                  {item.artist}
+                                  {item.releaseYear ? ` · ${item.releaseYear}` : ''}
+                                </p>
+                              </div>
+                              {existingMatch && (
+                                <span className="font-mono tabular-nums text-xs text-amber-300 shrink-0">
+                                  {existingMatch.rating} · Rated
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                   {!quickSearching && quickSearchError && (
@@ -576,7 +636,8 @@ export default function App() {
                   {!quickSearching &&
                     !quickSearchError &&
                     quickQuery.trim().length > 0 &&
-                    quickResults.length === 0 && (
+                    quickResults.length === 0 &&
+                    localUnmatchedRatedAlbums.length === 0 && (
                       <p className="px-4 py-3 text-xs text-zinc-500">No matching albums found.</p>
                     )}
                   <div className="border-t border-zinc-900 px-3.5 py-2 flex justify-end">
@@ -685,6 +746,11 @@ export default function App() {
             onClose={() => {
               setAddModalOpen(false);
               setPreselectedCatalogAlbum(null);
+            }}
+            onSelectExistingAlbum={(existing) => {
+              setAddModalOpen(false);
+              setPreselectedCatalogAlbum(null);
+              setSelectedAlbumId(existing.id);
             }}
             onSubmit={handleCreateAlbum}
           />
