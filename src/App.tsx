@@ -34,8 +34,9 @@ import { AnalyzePage } from './components/AnalyzePage';
 import { ListPage } from './components/ListPage';
 import { findMatchingRatedAlbum } from './utils/albumMatch';
 
-const SORT_ORDER: SortMode[] = ['rating-desc', 'recent', 'title-asc'];
+const SORT_ORDER: SortMode[] = ['default', 'rating-desc', 'recent', 'title-asc'];
 const SORT_LABELS: Record<SortMode, string> = {
+  default: 'Default',
   'rating-desc': 'Highest Rated',
   recent: 'Newest',
   'title-asc': 'A–Z',
@@ -57,7 +58,8 @@ export default function App() {
   const [loadingAlbums, setLoadingAlbums] = useState(true);
   const [snapshotError, setSnapshotError] = useState<Error | null>(null);
 
-  const [sortMode, setSortMode] = useState<SortMode>('rating-desc');
+  const [sortMode, setSortMode] = useState<SortMode>('default');
+  const randomOrderRef = useRef<Map<string, number>>(new Map());
   const [view, setView] = useState<AppView>(getViewFromHash);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
 
@@ -179,7 +181,11 @@ export default function App() {
   const handleMapSortClick = () => {
     if (view === 'map') {
       const nextIndex = (SORT_ORDER.indexOf(sortMode) + 1) % SORT_ORDER.length;
-      setSortMode(SORT_ORDER[nextIndex]);
+      const nextMode = SORT_ORDER[nextIndex];
+      if (nextMode === 'default') {
+        randomOrderRef.current.clear();
+      }
+      setSortMode(nextMode);
     } else {
       navigateView('map');
     }
@@ -241,7 +247,17 @@ export default function App() {
 
   const sortedAlbums = useMemo(() => {
     const copy = [...albums];
-    if (sortMode === 'rating-desc') {
+    if (sortMode === 'default') {
+      for (const album of copy) {
+        if (!randomOrderRef.current.has(album.id)) {
+          randomOrderRef.current.set(album.id, Math.random());
+        }
+      }
+      copy.sort(
+        (a, b) =>
+          (randomOrderRef.current.get(a.id) ?? 0) - (randomOrderRef.current.get(b.id) ?? 0)
+      );
+    } else if (sortMode === 'rating-desc') {
       copy.sort((a, b) => b.rating - a.rating || b.createdAtMs - a.createdAtMs);
     } else if (sortMode === 'recent') {
       copy.sort((a, b) => b.createdAtMs - a.createdAtMs);
@@ -409,7 +425,7 @@ export default function App() {
               onClick={handleMapSortClick}
               title={
                 view === 'map'
-                  ? 'Click to switch between Highest Rated, Newest, and A–Z'
+                  ? 'Click to switch between Default, Highest Rated, Newest, and A–Z'
                   : 'Back to album map'
               }
               className={`py-1 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${

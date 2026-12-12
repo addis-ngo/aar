@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
 import { AlbumReview } from '../types';
-import { getSpotifyAlbumUrl } from '../utils/spotify';
 import { AlbumCover } from './AlbumCover';
 
 interface ListPageProps {
@@ -253,7 +252,7 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-zinc-400 font-mono tabular-nums">
               Showing {filteredAndSorted.length} of {albums.length}{' '}
-              {albums.length === 1 ? 'album' : 'albums'} · Click a title for Spotify, or a cover/row for review
+              {albums.length === 1 ? 'album' : 'albums'}
             </p>
           </div>
 
@@ -429,31 +428,64 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
               {filteredAndSorted.map(({ album, genres }, index) => {
                 const tier = getRankTierStyle(index, album.rating);
                 const genreText = genres.length > 0 ? genres.join(' · ') : '—';
-                const spotifyUrl = getSpotifyAlbumUrl(album);
 
                 return (
-                  <li
-                    key={album.id}
-                    onClick={() => onSelectAlbum(album)}
-                    className={`px-4 sm:px-5 transition-colors cursor-pointer ${tier.rowClass}`}
-                  >
-                    {/* Desktop Row */}
-                    <div className="hidden md:grid md:grid-cols-[3.75rem_minmax(0,2.3fr)_minmax(0,1.35fr)_minmax(0,1.35fr)_5rem_5rem] items-center gap-4">
-                      <span
-                        className={`font-mono tabular-nums text-center select-none ${tier.rankClass}`}
-                      >
-                        {index + 1}
-                      </span>
+                  <li key={album.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectAlbum(album)}
+                      className={`w-full text-left px-4 sm:px-5 transition-colors cursor-pointer ${tier.rowClass}`}
+                    >
+                      {/* Desktop Row */}
+                      <div className="hidden md:grid md:grid-cols-[3.75rem_minmax(0,2.3fr)_minmax(0,1.35fr)_minmax(0,1.35fr)_5rem_5rem] items-center gap-4">
+                        <span
+                          className={`font-mono tabular-nums text-center select-none ${tier.rankClass}`}
+                        >
+                          {index + 1}
+                        </span>
 
-                      <div className="flex items-center gap-4 min-w-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectAlbum(album);
-                          }}
-                          aria-label={`Open review for ${album.title}`}
-                          className={`overflow-hidden shrink-0 cursor-pointer transition-all ${tier.coverWrapClass}`}
+                        <div className="flex items-center gap-4 min-w-0">
+                          <div
+                            className={`overflow-hidden shrink-0 transition-all ${tier.coverWrapClass}`}
+                          >
+                            <AlbumCover
+                              src={album.coverUrl}
+                              alt={`${album.title} by ${album.artist}`}
+                              title={album.title}
+                              shape="rounded"
+                              className={tier.coverRadiusClass}
+                            />
+                          </div>
+                          <span className={`truncate min-w-0 ${tier.titleClass}`}>
+                            {album.title}
+                          </span>
+                        </div>
+
+                        <span className={`truncate ${tier.artistClass}`}>{album.artist}</span>
+
+                        <span className={`truncate ${tier.genreClass}`} title={genreText}>
+                          {genreText}
+                        </span>
+
+                        <span className={`font-mono tabular-nums text-right ${tier.yearClass}`}>
+                          {album.releaseYear || '—'}
+                        </span>
+
+                        <div className="text-right font-mono tabular-nums whitespace-nowrap">
+                          <span className={tier.scoreClass}>{album.rating}</span>
+                        </div>
+                      </div>
+
+                      {/* Mobile Row */}
+                      <div className="flex md:hidden items-center gap-3">
+                        <span
+                          className={`w-7 text-center font-mono tabular-nums shrink-0 select-none ${tier.rankClass}`}
+                        >
+                          {index + 1}
+                        </span>
+
+                        <div
+                          className={`overflow-hidden shrink-0 transition-all ${tier.coverWrapClass}`}
                         >
                           <AlbumCover
                             src={album.coverUrl}
@@ -462,85 +494,27 @@ export function ListPage({ albums, onSelectAlbum, onBackToMap }: ListPageProps) 
                             shape="rounded"
                             className={tier.coverRadiusClass}
                           />
-                        </button>
-                        <a
-                          href={spotifyUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title={`Open ${album.title} on Spotify`}
-                          className={`truncate min-w-0 hover:text-emerald-400 hover:underline underline-offset-4 decoration-zinc-600 hover:decoration-emerald-400/80 transition-colors ${tier.titleClass}`}
-                        >
-                          {album.title}
-                        </a>
-                      </div>
+                        </div>
 
-                      <span className={`truncate ${tier.artistClass}`}>{album.artist}</span>
-
-                      <span className={`truncate ${tier.genreClass}`} title={genreText}>
-                        {genreText}
-                      </span>
-
-                      <span className={`font-mono tabular-nums text-right ${tier.yearClass}`}>
-                        {album.releaseYear || '—'}
-                      </span>
-
-                      <div className="text-right font-mono tabular-nums whitespace-nowrap">
-                        <span className={tier.scoreClass}>{album.rating}</span>
-                      </div>
-                    </div>
-
-                    {/* Mobile Row */}
-                    <div className="flex md:hidden items-center gap-3">
-                      <span
-                        className={`w-7 text-center font-mono tabular-nums shrink-0 select-none ${tier.rankClass}`}
-                      >
-                        {index + 1}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectAlbum(album);
-                        }}
-                        aria-label={`Open review for ${album.title}`}
-                        className={`overflow-hidden shrink-0 cursor-pointer transition-all ${tier.coverWrapClass}`}
-                      >
-                        <AlbumCover
-                          src={album.coverUrl}
-                          alt={`${album.title} by ${album.artist}`}
-                          title={album.title}
-                          shape="rounded"
-                          className={tier.coverRadiusClass}
-                        />
-                      </button>
-
-                      <div className="min-w-0 flex-1">
-                        <a
-                          href={spotifyUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title={`Open ${album.title} on Spotify`}
-                          className={`truncate block max-w-full hover:text-emerald-400 hover:underline underline-offset-4 decoration-zinc-600 hover:decoration-emerald-400/80 transition-colors ${tier.titleClass}`}
-                        >
-                          {album.title}
-                        </a>
-                        <p className={`truncate ${tier.artistClass}`}>{album.artist}</p>
-                        <p className="text-[11px] text-zinc-500 truncate mt-0.5">
-                          <span className="font-mono tabular-nums">
-                            {album.releaseYear || '—'}
+                        <div className="min-w-0 flex-1">
+                          <span className={`truncate block max-w-full ${tier.titleClass}`}>
+                            {album.title}
                           </span>
-                          <span aria-hidden="true"> · </span>
-                          <span>{genreText}</span>
-                        </p>
-                      </div>
+                          <p className={`truncate ${tier.artistClass}`}>{album.artist}</p>
+                          <p className="text-[11px] text-zinc-500 truncate mt-0.5">
+                            <span className="font-mono tabular-nums">
+                              {album.releaseYear || '—'}
+                            </span>
+                            <span aria-hidden="true"> · </span>
+                            <span>{genreText}</span>
+                          </p>
+                        </div>
 
-                      <div className="text-right font-mono tabular-nums shrink-0 pl-2">
-                        <span className={tier.scoreClass}>{album.rating}</span>
+                        <div className="text-right font-mono tabular-nums shrink-0 pl-2">
+                          <span className={tier.scoreClass}>{album.rating}</span>
+                        </div>
                       </div>
-                    </div>
+                    </button>
                   </li>
                 );
               })}

@@ -48,5 +48,5 @@ export const GENRE_OPTIONS = [
 
 export type GenreOption = (typeof GENRE_OPTIONS)[number];
 
-export type SortMode = 'rating-desc' | 'recent' | 'title-asc';
+export type SortMode = 'default' | 'rating-desc' | 'recent' | 'title-asc';
 export type AppView = 'map' | 'analyze' | 'list';

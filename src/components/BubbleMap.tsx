@@ -26,13 +26,16 @@ interface ViewState {
 }
 
 const SQRT3_HALF = Math.sqrt(3) / 2;
-const CELL_SIZE = 160;
-const STEP = 176;
-const MIN_ZOOM = 0.18;
-const MAX_ZOOM = 2.5;
+const CELL_SIZE = 184;
+const STEP = 198;
+const HARD_MIN_ZOOM = 0.35;
+const MAX_ZOOM = 2.4;
 
-function clampZoom(z: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+interface WorldBounds {
+  minWX: number;
+  maxWX: number;
+  minWY: number;
+  maxWY: number;
 }
 
 function generateIsotropicHexPoints(count: number): HexPoint[] {
@@ -99,6 +102,7 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
       return {
         worldWidth: 0,
         worldHeight: 0,
+        bounds: { minWX: 0, maxWX: 0, minWY: 0, maxWY: 0 } as WorldBounds,
         positions: [] as Array<{ wx: number; wy: number }>,
       };
     }
@@ -124,41 +128,155 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
       wy: (p.y - centerY) * STEP,
     }));
 
-    const worldWidth = (maxX - minX) * STEP + CELL_SIZE;
-    const worldHeight = (maxY - minY) * STEP + CELL_SIZE;
+    let minWX = Infinity;
+    let maxWX = -Infinity;
+    let minWY = Infinity;
+    let maxWY = -Infinity;
 
-    return { worldWidth, worldHeight, positions };
-  }, [albums.length]);
+    positions.forEach((pos, idx) => {
+      const album = albums[idx];
+      const clampedRating = Math.max(0, Math.min(100, album?.rating ?? 80));
+      const scaleFactor = 0.68 + (clampedRating / 100) * 0.32;
+      const radius = (CELL_SIZE * scaleFactor) / 2;
+      minWX = Math.min(minWX, pos.wx - radius);
+      maxWX = Math.max(maxWX, pos.wx + radius);
+      minWY = Math.min(minWY, pos.wy - radius);
+      maxWY = Math.max(maxWY, pos.wy + radius);
+    });
 
-  const computeFitView = useCallback((): ViewState => {
+    const worldWidth = Math.max(CELL_SIZE, maxWX - minWX);
+    const worldHeight = Math.max(CELL_SIZE, maxWY - minWY);
+
+    return {
+      worldWidth,
+      worldHeight,
+      bounds: { minWX, maxWX, minWY, maxWY },
+      positions,
+    };
+  }, [albums]);
+
+  const minZoom = useMemo(() => {
     const { width, height } = viewportSize;
     const { worldWidth, worldHeight } = worldLayout;
+    if (width <= 0 || height <= 0 || worldWidth <= 0 || worldHeight <= 0) {
+      return 0.5;
+    }
+    const padX = width < 640 ? 28 : 80;
+    const padY = width < 640 ? 110 : 120;
+    const availW = Math.max(120, width - padX);
+    const availH = Math.max(120, height - padY);
+    const fitAllZoom = Math.min(availW / worldWidth, availH / worldHeight);
+    return Math.max(HARD_MIN_ZOOM, Math.min(0.68, fitAllZoom * 0.92));
+  }, [viewportSize, worldLayout]);
+
+  const clampZoom = useCallback(
+    (z: number): number => Math.min(MAX_ZOOM, Math.max(minZoom, z)),
+    [minZoom]
+  );
+
+  const clampView = useCallback(
+    (candidate: ViewState): ViewState => {
+      const zoom = clampZoom(candidate.zoom);
+      const { width, height } = viewportSize;
+      const { bounds } = worldLayout;
+
+      if (width <= 0 || height <= 0 || albums.length === 0) {
+        return { ...candidate, zoom };
+      }
+
+      const padX = width < 640 ? 20 : 48;
+      const padTop = width < 640 ? 24 : 40;
+      const padBottom = width < 640 ? 92 : 96;
+
+      const availW = Math.max(80, width - padX * 2);
+      const availH = Math.max(80, height - padTop - padBottom);
+
+      const contentLeft = bounds.minWX * zoom;
+      const contentRight = bounds.maxWX * zoom;
+      const contentTop = bounds.minWY * zoom;
+      const contentBottom = bounds.maxWY * zoom;
+
+      const contentW = contentRight - contentLeft;
+      const contentH = contentBottom - contentTop;
+
+      let minX: number;
+      let maxX: number;
+      if (contentW > availW) {
+        minX = width - padX - contentRight;
+        maxX = padX - contentLeft;
+      } else {
+        const centeredX = width / 2 - (contentLeft + contentRight) / 2;
+        const slackX = Math.min(72, Math.max(0, (availW - contentW) / 2));
+        minX = centeredX - slackX;
+        maxX = centeredX + slackX;
+      }
+
+      let minY: number;
+      let maxY: number;
+      if (contentH > availH) {
+        minY = height - padBottom - contentBottom;
+        maxY = padTop - contentTop;
+      } else {
+        const centeredY = padTop + availH / 2 - (contentTop + contentBottom) / 2;
+        const slackY = Math.min(72, Math.max(0, (availH - contentH) / 2));
+        minY = centeredY - slackY;
+        maxY = centeredY + slackY;
+      }
+
+      return {
+        x: Math.min(maxX, Math.max(minX, candidate.x)),
+        y: Math.min(maxY, Math.max(minY, candidate.y)),
+        zoom,
+      };
+    },
+    [clampZoom, viewportSize, worldLayout, albums.length]
+  );
+
+  const clampViewRef = useRef(clampView);
+  clampViewRef.current = clampView;
+
+  const computeInitialView = useCallback((): ViewState => {
+    const { width, height } = viewportSize;
+    const { worldWidth, worldHeight, bounds } = worldLayout;
     if (width <= 0 || height <= 0 || worldWidth <= 0 || worldHeight <= 0) {
       return { x: width / 2, y: height / 2, zoom: 1 };
     }
 
-    const padX = width < 640 ? 32 : 72;
-    const padY = width < 640 ? 48 : 72;
+    const baseStartZoom = width < 640 ? 0.56 : width < 1024 ? 0.66 : 0.72;
+    const padX = width < 640 ? 32 : 80;
+    const padY = width < 640 ? 104 : 112;
     const availW = Math.max(120, width - padX);
     const availH = Math.max(120, height - padY);
-    const fitZoom = clampZoom(Math.min(1, availW / worldWidth, availH / worldHeight));
+    const fitAllZoom = Math.min(availW / worldWidth, availH / worldHeight);
 
-    return {
-      x: width / 2,
-      y: height / 2,
-      zoom: fitZoom,
-    };
-  }, [viewportSize, worldLayout]);
+    const startZoom = clampZoom(
+      albums.length <= 7
+        ? Math.min(0.95, Math.max(baseStartZoom, fitAllZoom * 0.82))
+        : Math.max(baseStartZoom, Math.min(0.88, fitAllZoom))
+    );
+
+    const centerOffsetY = (height - 44) / 2;
+    const worldCenterX = (bounds.minWX + bounds.maxWX) / 2;
+    const worldCenterY = (bounds.minWY + bounds.maxWY) / 2;
+
+    return clampView({
+      x: width / 2 - worldCenterX * startZoom,
+      y: centerOffsetY - worldCenterY * startZoom,
+      zoom: startZoom,
+    });
+  }, [viewportSize, worldLayout, albums.length, clampZoom, clampView]);
 
   useLayoutEffect(() => {
     if (viewportSize.width <= 0 || viewportSize.height <= 0 || albums.length === 0) return;
 
     if (!hasAutoFittedRef.current || prevCountRef.current !== albums.length) {
-      setView(computeFitView());
+      setView(computeInitialView());
       hasAutoFittedRef.current = true;
       prevCountRef.current = albums.length;
+    } else {
+      setView((curr) => clampView(curr));
     }
-  }, [viewportSize, albums.length, computeFitView]);
+  }, [viewportSize, albums.length, computeInitialView, clampView]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -179,15 +297,33 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
       const wy = (my - current.y) / current.zoom;
 
       setIsInteracting(true);
-      setView({
-        x: mx - wx * nextZoom,
-        y: my - wy * nextZoom,
-        zoom: nextZoom,
-      });
+      setView(
+        clampViewRef.current({
+          x: mx - wx * nextZoom,
+          y: my - wy * nextZoom,
+          zoom: nextZoom,
+        })
+      );
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
+  }, [clampZoom]);
+
+  useEffect(() => {
+    const handleWindowPointerEnd = (e: PointerEvent) => {
+      if (!pointersRef.current.has(e.pointerId)) return;
+      pointersRef.current.delete(e.pointerId);
+      if (pointersRef.current.size === 0) {
+        setIsInteracting(false);
+      }
+    };
+    window.addEventListener('pointerup', handleWindowPointerEnd);
+    window.addEventListener('pointercancel', handleWindowPointerEnd);
+    return () => {
+      window.removeEventListener('pointerup', handleWindowPointerEnd);
+      window.removeEventListener('pointercancel', handleWindowPointerEnd);
+    };
   }, []);
 
   const zoomAtCenter = (factor: number) => {
@@ -200,16 +336,18 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
     const wy = (cy - current.y) / current.zoom;
 
     setIsInteracting(false);
-    setView({
-      x: cx - wx * nextZoom,
-      y: cy - wy * nextZoom,
-      zoom: nextZoom,
-    });
+    setView(
+      clampView({
+        x: cx - wx * nextZoom,
+        y: cy - wy * nextZoom,
+        zoom: nextZoom,
+      })
+    );
   };
 
   const handleResetView = () => {
     setIsInteracting(false);
-    setView(computeFitView());
+    setView(computeInitialView());
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -239,11 +377,13 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
       }
       prevMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      setView((curr) => ({
-        ...curr,
-        x: curr.x + dx,
-        y: curr.y + dy,
-      }));
+      setView((curr) =>
+        clampView({
+          ...curr,
+          x: curr.x + dx,
+          y: curr.y + dy,
+        })
+      );
       return;
     }
 
@@ -276,11 +416,11 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
           const nextZoom = clampZoom(curr.zoom * (currDist / prevDist));
           const wx = (pmx - curr.x) / curr.zoom;
           const wy = (pmy - curr.y) / curr.zoom;
-          return {
+          return clampView({
             x: cmx - wx * nextZoom,
             y: cmy - wy * nextZoom,
             zoom: nextZoom,
-          };
+          });
         });
       }
     }
@@ -319,7 +459,7 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
             if (!pos) return null;
 
             const clampedRating = Math.max(0, Math.min(100, album.rating));
-            const scaleFactor = 0.64 + (clampedRating / 100) * 0.36;
+            const scaleFactor = 0.68 + (clampedRating / 100) * 0.32;
             const diameter = Math.round(CELL_SIZE * scaleFactor);
             const left = Math.round(pos.wx - diameter / 2);
             const top = Math.round(pos.wy - diameter / 2);
@@ -388,7 +528,7 @@ export function BubbleMap({ albums, onSelect }: BubbleMapProps) {
         <button
           type="button"
           onClick={() => zoomAtCenter(0.8)}
-          disabled={view.zoom <= MIN_ZOOM + 0.01}
+          disabled={view.zoom <= minZoom + 0.01}
           aria-label="Zoom out"
           className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-zinc-900 disabled:opacity-35 transition-colors cursor-pointer"
         >
